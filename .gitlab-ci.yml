@@ -8,7 +8,6 @@ package_and_release:
   image: alpine:3.21
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-beta)?$/'
-    - if: '$CI_COMMIT_TAG == "ci-release-test"'
   variables:
     GIT_STRATEGY: clone
   before_script:
@@ -18,12 +17,8 @@ package_and_release:
       set -eu
 
       version="$(sed -n 's/^[[:space:]]*##[[:space:]]*Version[[:space:]]*:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' CoinPouch.toc | head -n 1)"
-      if [ "$CI_COMMIT_TAG" = "ci-release-test" ]; then
-        tag_version="$version"
-      else
-        tag_version="${CI_COMMIT_TAG#v}"
-        tag_version="${tag_version%-beta}"
-      fi
+      tag_version="${CI_COMMIT_TAG#v}"
+      tag_version="${tag_version%-beta}"
       if [ -z "$version" ] || [ "$version" != "$tag_version" ]; then
         echo "Version mismatch: tag=$CI_COMMIT_TAG TOC=${version:-missing}" >&2
         exit 1
