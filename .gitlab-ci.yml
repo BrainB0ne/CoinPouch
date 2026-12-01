@@ -66,3 +66,12 @@ package_and_release:
     paths:
       - Releases/*.zip
     expire_in: never
+
+test_runner:
+  stage: release
+  image: alpine:3.21
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
+  script:
+    - echo "CoinPouch GitLab runner is working!"
+    - ls -la
