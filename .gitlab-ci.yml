@@ -67,11 +67,47 @@ package_and_release:
       - Releases/*.zip
     expire_in: never
 
-test_runner:
+test_package:
   stage: release
   image: alpine:3.21
   rules:
     - if: '$CI_COMMIT_BRANCH'
+  before_script:
+    - apk add --no-cache zip unzip
   script:
-    - echo "CoinPouch GitLab runner is working!"
-    - ls -la
+    - |
+      set -eu
+
+      version="$(sed -n 's/^[[:space:]]*##[[:space:]]*Version[[:space:]]*:[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' CoinPouch.toc | head -n 1)"
+
+      if [ -z "$version" ]; then
+        echo "Unable to determine addon version" >&2
+        exit 1
+      fi
+
+      echo "Packaging CoinPouch version $version"
+
+      for file in CoinPouch.lua CoinPouchSettings.lua CoinPouch.toc LICENSE Media/CoinPouch.tga; do
+        if [ ! -f "$file" ]; then
+          echo "Missing required file: $file" >&2
+          exit 1
+        fi
+      done
+
+      mkdir -p staging/CoinPouch/Media Releases
+      cp CoinPouch.lua CoinPouchSettings.lua CoinPouch.toc LICENSE staging/CoinPouch/
+      cp Media/CoinPouch.tga staging/CoinPouch/Media/
+
+      zip_path="Releases/CoinPouch-v${version}.zip"
+      (cd staging && zip -qr "../${zip_path}" CoinPouch)
+
+      test -s "$zip_path"
+      echo "Created $zip_path"
+
+      unzip -t "$zip_path"
+      unzip -l "$zip_path"
+  artifacts:
+    name: "CoinPouch-test-${CI_COMMIT_SHORT_SHA}"
+    paths:
+      - Releases/*.zip
+    expire_in: 1 day
