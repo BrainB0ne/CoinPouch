@@ -10,6 +10,7 @@ local DEFAULT_YELLOW_THRESHOLD = 25
 local DEFAULT_THEME = "classic"
 local DEFAULT_BACKGROUND_OPACITY = 85
 local DEFAULT_BORDER_OPACITY = 100
+local activeSettings = {}
 
 -- The classic preset reproduces the existing widget colors exactly.
 local THEMES = {
@@ -54,7 +55,7 @@ frame:SetBackdrop({
 })
 
 local function ApplyAppearance()
-    local db = CoinPouchDB or {}
+    local db = activeSettings
     local theme = THEMES[db.theme] or THEMES[DEFAULT_THEME]
     local backgroundAlpha = ClampOpacity(db.backgroundOpacity, DEFAULT_BACKGROUND_OPACITY) / 100
     local borderAlpha = ClampOpacity(db.borderOpacity, DEFAULT_BORDER_OPACITY) / 100
@@ -152,7 +153,7 @@ local function GetEquippedBagIcon(bag)
 end
 
 local function UseEquippedBagIcons()
-    return not CoinPouchDB or CoinPouchDB.useEquippedBagIcons ~= false
+    return activeSettings.useEquippedBagIcons ~= false
 end
 
 local function GetBagIcons()
@@ -192,12 +193,12 @@ local function GetBagIcons()
 end
 
 local function ShowSpecialBags()
-    return not CoinPouchDB or CoinPouchDB.showSpecialBags ~= false
+    return activeSettings.showSpecialBags ~= false
 end
 
 local function GetThresholds()
-    local red = CoinPouchDB and CoinPouchDB.redThreshold or DEFAULT_RED_THRESHOLD
-    local yellow = CoinPouchDB and CoinPouchDB.yellowThreshold or DEFAULT_YELLOW_THRESHOLD
+    local red = activeSettings.redThreshold or DEFAULT_RED_THRESHOLD
+    local yellow = activeSettings.yellowThreshold or DEFAULT_YELLOW_THRESHOLD
     return red, yellow
 end
 
@@ -317,9 +318,9 @@ local function KeepOnScreen()
     if dx == 0 and dy == 0 then return end
 
     -- SetPoint offsets use the widget's scale, so convert pixel deltas.
-    local x = (CoinPouchDB.x or DEFAULT_X) + dx / frameScale
-    local y = (CoinPouchDB.y or DEFAULT_Y) + dy / frameScale
-    CoinPouchDB.x, CoinPouchDB.y = x, y
+    local x = (activeSettings.x or DEFAULT_X) + dx / frameScale
+    local y = (activeSettings.y or DEFAULT_Y) + dy / frameScale
+    activeSettings.x, activeSettings.y = x, y
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
 end
@@ -350,8 +351,8 @@ frame:SetScript("OnDragStop", function(self)
     local x = frameX - parentX / scaleRatio
     local y = frameY - parentY / scaleRatio
 
-    CoinPouchDB.x = x
-    CoinPouchDB.y = y
+    activeSettings.x = x
+    activeSettings.y = y
     self:ClearAllPoints()
     self:SetPoint("CENTER", UIParent, "CENTER", x, y)
     KeepOnScreen()
@@ -442,42 +443,71 @@ local function UpdateMoney()
     KeepOnScreen()
 end
 
--- Initialize saved settings
-local function Initialize()
-    CoinPouchDB = CoinPouchDB or {}
-    if not THEMES[CoinPouchDB.theme] then
-        CoinPouchDB.theme = DEFAULT_THEME
+local function ApplySettings()
+    if not THEMES[activeSettings.theme] then
+        activeSettings.theme = DEFAULT_THEME
     end
-    CoinPouchDB.backgroundOpacity = ClampOpacity(CoinPouchDB.backgroundOpacity, DEFAULT_BACKGROUND_OPACITY)
-    CoinPouchDB.borderOpacity = ClampOpacity(CoinPouchDB.borderOpacity, DEFAULT_BORDER_OPACITY)
+    activeSettings.backgroundOpacity = ClampOpacity(activeSettings.backgroundOpacity, DEFAULT_BACKGROUND_OPACITY)
+    activeSettings.borderOpacity = ClampOpacity(activeSettings.borderOpacity, DEFAULT_BORDER_OPACITY)
     ApplyAppearance()
-    if CoinPouchDB.showSpecialBags == nil then
-        CoinPouchDB.showSpecialBags = true
+    if activeSettings.showSpecialBags == nil then
+        activeSettings.showSpecialBags = true
     end
-    if CoinPouchDB.useEquippedBagIcons == nil then
-        CoinPouchDB.useEquippedBagIcons = true
+    if activeSettings.useEquippedBagIcons == nil then
+        activeSettings.useEquippedBagIcons = true
     end
 
-    local red = tonumber(CoinPouchDB.redThreshold) or DEFAULT_RED_THRESHOLD
-    local yellow = tonumber(CoinPouchDB.yellowThreshold) or DEFAULT_YELLOW_THRESHOLD
+    local red = tonumber(activeSettings.redThreshold) or DEFAULT_RED_THRESHOLD
+    local yellow = tonumber(activeSettings.yellowThreshold) or DEFAULT_YELLOW_THRESHOLD
     red = math.max(0, math.min(100, math.floor(red + 0.5)))
     yellow = math.max(red, math.min(100, math.floor(yellow + 0.5)))
-    CoinPouchDB.redThreshold = red
-    CoinPouchDB.yellowThreshold = yellow
+    activeSettings.redThreshold = red
+    activeSettings.yellowThreshold = yellow
 
-    local x = CoinPouchDB.x or DEFAULT_X
-    local y = CoinPouchDB.y or DEFAULT_Y
+    local x = activeSettings.x or DEFAULT_X
+    local y = activeSettings.y or DEFAULT_Y
 
-    local scale = tonumber(CoinPouchDB.scale) or DEFAULT_SCALE
+    local scale = tonumber(activeSettings.scale) or DEFAULT_SCALE
     scale = math.max(MIN_SCALE, math.min(MAX_SCALE, scale))
-    CoinPouchDB.scale = scale
+    activeSettings.scale = scale
     frame:SetScale(scale)
 
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
 
     UpdateMoney()
-    KeepOnScreen()
+end
+
+local function UsesCharacterSettings()
+    return CoinPouchCharacterDB and CoinPouchCharacterDB.enabled == true or false
+end
+
+local function SetUseCharacterSettings(enabled)
+    if not CoinPouchDB then return end
+
+    CoinPouchCharacterDB = CoinPouchCharacterDB or {}
+    if enabled and type(CoinPouchCharacterDB.settings) ~= "table" then
+        -- All preferences are scalar values. Copy them so edits stay independent.
+        local settings = {}
+        for key, value in pairs(CoinPouchDB) do
+            settings[key] = value
+        end
+        CoinPouchCharacterDB.settings = settings
+    end
+
+    CoinPouchCharacterDB.enabled = not not enabled
+    activeSettings = enabled and CoinPouchCharacterDB.settings or CoinPouchDB
+    ApplySettings()
+end
+
+local function Initialize()
+    CoinPouchDB = CoinPouchDB or {}
+    if UsesCharacterSettings() then
+        SetUseCharacterSettings(true)
+    else
+        activeSettings = CoinPouchDB
+        ApplySettings()
+    end
 end
 
 -- Events
@@ -512,13 +542,12 @@ end)
 
 -- Bag-space color thresholds (whole percentages).
 local function SetThresholds(red, yellow)
-    CoinPouchDB = CoinPouchDB or {}
     red = tonumber(red) or DEFAULT_RED_THRESHOLD
     yellow = tonumber(yellow) or DEFAULT_YELLOW_THRESHOLD
     red = math.max(0, math.min(100, math.floor(red + 0.5)))
     yellow = math.max(red, math.min(100, math.floor(yellow + 0.5)))
-    CoinPouchDB.redThreshold = red
-    CoinPouchDB.yellowThreshold = yellow
+    activeSettings.redThreshold = red
+    activeSettings.yellowThreshold = yellow
     UpdateMoney()
 end
 
@@ -526,65 +555,59 @@ end
 local function SetScale(scale)
     scale = tonumber(scale) or DEFAULT_SCALE
     scale = math.max(MIN_SCALE, math.min(MAX_SCALE, scale))
-    CoinPouchDB = CoinPouchDB or {}
-    CoinPouchDB.scale = scale
+    activeSettings.scale = scale
     frame:SetScale(scale)
     KeepOnScreen()
 end
 
 local function ResetPosition()
-    CoinPouchDB = CoinPouchDB or {}
-    CoinPouchDB.x = DEFAULT_X
-    CoinPouchDB.y = DEFAULT_Y
+    activeSettings.x = DEFAULT_X
+    activeSettings.y = DEFAULT_Y
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", UIParent, "CENTER", DEFAULT_X, DEFAULT_Y)
 end
 
 _G.CoinPouchAPI = {
+    GetUseCharacterSettings = UsesCharacterSettings,
+    SetUseCharacterSettings = SetUseCharacterSettings,
     GetScale = function() return frame:GetScale() end,
     SetScale = SetScale,
     ResetScale = function() SetScale(DEFAULT_SCALE) end,
     ResetPosition = ResetPosition,
-    GetTheme = function() return CoinPouchDB and CoinPouchDB.theme or DEFAULT_THEME end,
+    GetTheme = function() return activeSettings.theme or DEFAULT_THEME end,
     SetTheme = function(theme)
         if not THEMES[theme] then return end
-        CoinPouchDB = CoinPouchDB or {}
-        CoinPouchDB.theme = theme
+        activeSettings.theme = theme
         ApplyAppearance()
     end,
     GetBackgroundOpacity = function()
-        return ClampOpacity(CoinPouchDB and CoinPouchDB.backgroundOpacity, DEFAULT_BACKGROUND_OPACITY)
+        return ClampOpacity(activeSettings.backgroundOpacity, DEFAULT_BACKGROUND_OPACITY)
     end,
     SetBackgroundOpacity = function(value)
-        CoinPouchDB = CoinPouchDB or {}
-        CoinPouchDB.backgroundOpacity = ClampOpacity(value, DEFAULT_BACKGROUND_OPACITY)
+        activeSettings.backgroundOpacity = ClampOpacity(value, DEFAULT_BACKGROUND_OPACITY)
         ApplyAppearance()
     end,
     GetBorderOpacity = function()
-        return ClampOpacity(CoinPouchDB and CoinPouchDB.borderOpacity, DEFAULT_BORDER_OPACITY)
+        return ClampOpacity(activeSettings.borderOpacity, DEFAULT_BORDER_OPACITY)
     end,
     SetBorderOpacity = function(value)
-        CoinPouchDB = CoinPouchDB or {}
-        CoinPouchDB.borderOpacity = ClampOpacity(value, DEFAULT_BORDER_OPACITY)
+        activeSettings.borderOpacity = ClampOpacity(value, DEFAULT_BORDER_OPACITY)
         ApplyAppearance()
     end,
     ResetAppearance = function()
-        CoinPouchDB = CoinPouchDB or {}
-        CoinPouchDB.theme = DEFAULT_THEME
-        CoinPouchDB.backgroundOpacity = DEFAULT_BACKGROUND_OPACITY
-        CoinPouchDB.borderOpacity = DEFAULT_BORDER_OPACITY
+        activeSettings.theme = DEFAULT_THEME
+        activeSettings.backgroundOpacity = DEFAULT_BACKGROUND_OPACITY
+        activeSettings.borderOpacity = DEFAULT_BORDER_OPACITY
         ApplyAppearance()
     end,
     GetUseEquippedBagIcons = UseEquippedBagIcons,
     SetUseEquippedBagIcons = function(enabled)
-        CoinPouchDB = CoinPouchDB or {}
-        CoinPouchDB.useEquippedBagIcons = not not enabled
+        activeSettings.useEquippedBagIcons = not not enabled
         UpdateMoney()
     end,
     GetShowSpecialBags = ShowSpecialBags,
     SetShowSpecialBags = function(enabled)
-        CoinPouchDB = CoinPouchDB or {}
-        CoinPouchDB.showSpecialBags = not not enabled
+        activeSettings.showSpecialBags = not not enabled
         UpdateMoney()
     end,
     GetThresholds = GetThresholds,

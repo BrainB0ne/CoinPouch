@@ -86,6 +86,8 @@ To restore the default widget position, enter:
 
 The settings page also provides dedicated buttons to reset widget scale, position, and bag-space color thresholds.
 
+Settings are shared across characters by default. To customize them for the current character, enable **Use character-specific settings** on the main CoinPouch settings page. The first time you enable it, CoinPouch copies your shared settings for that character. Switching back restores the shared settings immediately and keeps the character's settings for the next time you enable the option.
+
 ## Development
 
 The Git repository is kept **outside the WoW installation**. Only runtime files should be deployed into the game's AddOns directory.

@@ -19,12 +19,27 @@ local addonVersion = C_AddOns and C_AddOns.GetAddOnMetadata
 
 version:SetText("Version " .. (addonVersion or "Unknown"))
 
-local description = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-description:SetPoint("TOPLEFT", version, "BOTTOMLEFT", 0, -12)
-description:SetText("Customize the size, position, and bag-space colors of your CoinPouch widget.")
+local characterCheck = CreateFrame("CheckButton", "CoinPouchCharacterSettingsCheck", content, "UICheckButtonTemplate")
+characterCheck:SetSize(24, 24)
+characterCheck:SetPoint("TOPLEFT", version, "BOTTOMLEFT", -4, -6)
+
+local characterCheckText = content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+characterCheckText:SetPoint("LEFT", characterCheck, "RIGHT", 4, 0)
+characterCheckText:SetText("Use character-specific settings")
+characterCheck:SetHitRectInsets(0, -4 - characterCheckText:GetStringWidth(), 0, 0)
+characterCheck:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:AddLine("Use character-specific settings")
+    GameTooltip:AddLine("The first time you enable this, this character starts with a copy of your shared settings.", 1, 1, 1, true)
+    GameTooltip:AddLine("Turn this off to use shared settings again. Your character's settings are kept.", 1, 1, 1, true)
+    GameTooltip:Show()
+end)
+characterCheck:SetScript("OnLeave", function(self)
+    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+end)
 
 local scaleLabel = content:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-scaleLabel:SetPoint("TOPLEFT", description, "BOTTOMLEFT", 0, -16)
+scaleLabel:SetPoint("TOPLEFT", characterCheck, "BOTTOMLEFT", 4, -10)
 scaleLabel:SetText("Widget Scale")
 
 local slider = CreateFrame("Slider", "CoinPouchScaleSlider", content, "OptionsSliderTemplate")
@@ -189,14 +204,16 @@ specialHelp:SetWidth(440)
 specialHelp:SetJustifyH("LEFT")
 specialHelp:SetText("Use default bag icons when unchecked; special slots appear only when equipped and enabled.")
 
-panel:SetScript("OnShow", function()
+local function RefreshMainSettings()
+    characterCheck:SetChecked(api.GetUseCharacterSettings())
     RefreshScale()
     RefreshThresholds()
     specialCheck:SetChecked(api.GetShowSpecialBags())
     iconCheck:SetChecked(api.GetUseEquippedBagIcons())
-end)
+end
+panel:SetScript("OnShow", RefreshMainSettings)
 
--- Separate Appearance page: leave the main settings layout unchanged.
+-- Appearance subcategory.
 local appearancePanel = CreateFrame("Frame", "CoinPouchAppearancePanel")
 appearancePanel.name = "Appearance"
 appearancePanel.parent = "CoinPouch" -- Legacy Interface Options subcategory.
@@ -319,6 +336,12 @@ resetAppearance:SetScript("OnClick", function()
 end)
 appearancePanel:SetScript("OnShow", refreshAppearance)
 
+characterCheck:SetScript("OnClick", function(self)
+    api.SetUseCharacterSettings(self:GetChecked())
+    RefreshMainSettings()
+    refreshAppearance()
+end)
+
 -- SavedVariables are restored during ADDON_LOADED. Do not initialize the
 -- dropdown at file load time: it could display Classic Gold before the saved
 -- theme is available, especially when the panel is already shown.
@@ -328,10 +351,7 @@ appearanceEvents:SetScript("OnEvent", function(self, event, loadedAddon)
     if loadedAddon == "CoinPouch" then
         -- Retail may not invoke OnShow when opening an already-visible
         -- canvas panel. Synchronize both pages after SavedVariables load.
-        RefreshScale()
-        RefreshThresholds()
-        specialCheck:SetChecked(api.GetShowSpecialBags())
-        iconCheck:SetChecked(api.GetUseEquippedBagIcons())
+        RefreshMainSettings()
         refreshAppearance()
         self:UnregisterEvent("ADDON_LOADED")
     end
